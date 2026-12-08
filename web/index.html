@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>Infra Monitor</title>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background: #0a0a0a; color: #e2e8f0; padding: 20px; }
+        .filter-bar { background: #1a1a1a; border: 1px solid #334155; padding: 15px; border-radius: 8px; margin-bottom: 20px; display: flex; gap: 15px; align-items: center; }
+        .filter-bar input, .filter-bar select { padding: 8px; border-radius: 4px; border: 1px solid #334155; background: #0a0a0a; color: #e2e8f0; }
+        .filter-bar button { padding: 8px 15px; background: #cc0000; color: white; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; }
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        .card { background: #1a1a1a; border: 1px solid #334155; padding: 20px; border-radius: 8px; border-left: 5px solid #cc0000; }
+        .full-width { grid-column: span 2; }
+        .health-card { display: flex; align-items: center; justify-content: space-between; background: #1a1a1a; border: 1px solid #334155; padding: 20px; border-radius: 8px; margin-bottom: 20px; border-left: 5px solid #10b981; }
+        .health-score { font-size: 3rem; font-weight: bold; }
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+        th, td { padding: 10px; text-align: left; border-bottom: 1px solid #334155; font-size: 0.9rem; }
+        .critical { color: #ff4444; font-weight: bold; }
+        .high { color: #f97316; font-weight: bold; }
+        .safe { color: #10b981; }
+        a.cve-link { color: #3b82f6; text-decoration: underline; cursor: pointer; }
+        .gauge { background: #000; height: 10px; border-radius: 5px; margin: 10px 0; border: 1px solid #333; overflow: hidden; }
+        .gauge-fill { height: 100%; transition: width 0.5s; }
+        .report-tabs { display: flex; gap: 10px; margin-bottom: 15px; }
+        .tab-btn { padding: 8px 16px; background: #222; color: #aaa; border: 1px solid #444; cursor: pointer; border-radius: 4px; }
+        .tab-btn.active { background: #cc0000; color: white; border-color: #cc0000; font-weight: bold; }
+        .report-container { background: #111; border: 1px solid #333; border-radius: 4px; padding: 15px; max-height: 400px; overflow-y: auto; display: none; }
+        .report-container.active { display: block; }
+        .status-message { color: #ff4444; font-weight: bold; text-align: center; padding: 20px; }
+        .loading { color: #f97316; text-align: center; padding: 20px; }
+        .cve-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    </style>
+    <link rel="stylesheet" href="/security.css?v=4">
+<style id="im72-compact">.im72-actions{padding:6px 10px;margin:4px 0;border:1px solid #475569;border-radius:6px}.im72-actions h3{font-size:15px;margin:0 0 4px}.im72-brief{display:block;font-size:13px;line-height:1.4;margin:2px 0}.im72-actions details{margin-top:5px;font-size:13px}.im72-actions summary{cursor:pointer;color:#93c5fd}.im72-actions .im4-tile{padding:6px 8px;margin:4px 0}.im72-actions p{margin:3px 0}.im72-actions pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:4px 0}</style>
+<style id="im73-health-compact">
+#im4-health{padding:8px 10px;margin-bottom:10px}
+#im4-health h2{font-size:17px;margin:0 0 3px}
+#im4-health p,#im4-scope{font-size:12px;line-height:1.35;margin:3px 0}
+#im4-scores{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:6px 0;align-items:stretch}
+#im4-scores .im4-tile{padding:7px 9px;border-radius:5px;min-width:0}
+#im4-scores .im4-tile h3{font-size:13px;margin:0 0 3px;overflow-wrap:anywhere}
+#im4-scores .im4-tile strong{font-size:23px;line-height:1.15}
+#im4-scores .im4-tile p{font-size:12px;margin:3px 0}
+#im4-warnings .im4-warning{padding-left:6px;margin:3px 0}
+@media(max-width:850px){#im4-scores{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:420px){#im4-scores{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+    <h1 style="color: #cc0000;">Infrastructure & Security Monitor</h1>
+    
+    <div class="filter-bar">
+        <label>Hostname:</label>
+        <input type="text" id="filter-host" placeholder="e.g., azure-vm" oninput="applyFilters().catch(()=>{})">
+        <label>Severity:</label>
+        <select id="filter-severity" onchange="applyFilters().catch(()=>{})">
+            <option value="ALL">All</option>
+            <option value="CRITICAL">Critical</option>
+            <option value="HIGH">High</option>
+        </select>
+        <label>Search:</label>
+        <input type="text" id="filter-search" placeholder="Process/CVE" oninput="applyFilters().catch(()=>{})">
+        <button onclick="applyFilters().catch(()=>{})">Apply</button>
+    </div>
+
+    <section id="im4-health"><h2>System Health Overview</h2><p id="im4-scope">Loading local host measurements...</p><div id="im4-scores">Loading...</div><div id="im4-warnings" role="status"></div><p>Custom monitoring score, not a compliance or security certification. Unavailable categories prevent an overall score.</p></section>
+
+    <div class="grid">
+        <div class="card full-width">
+            <h2>Latest Host Metrics</h2>
+            <table><thead><tr><th>Hostname</th><th>CPU Load</th><th>Memory</th><th>Disk Usage &amp; I/O</th><th>Critical CVEs</th><th>High CVEs</th><th>Time</th></tr></thead>
+            <tbody id="metrics-data"><tr><td colspan="7" class="loading">Loading...</td></tr></tbody></table>
+        </div>
+
+        <div class="card">
+            <h2>Top 5 Processes</h2>
+            <table><thead><tr><th>PID</th><th>User</th><th>CPU%</th><th>MEM%</th><th>Command</th></tr></thead>
+            <tbody id="process-data"><tr><td colspan="5" class="loading">Loading...</td></tr></tbody></table>
+        </div>
+
+        <div class="card">
+            <h2>Critical Services</h2>
+            <table><thead><tr><th>Service</th><th>Status</th><th>Time</th></tr></thead>
+            <tbody id="services-data"><tr><td colspan="3" class="loading">Loading...</td></tr></tbody></table>
+        </div>
+
+        <div class="card full-width">
+            <div class="cve-header">
+                <h2>Critical & High CVEs</h2>
+                <div>
+                    <span id="cve-count" style="color: #aaa; margin-right: 15px;">Loading...</span>
+                    <button id="load-more-btn" class="tab-btn" onclick="loadMoreCVEs()" style="display: none;">Load More</button>
+                </div>
+            </div>
+            <table>
+                <thead><tr><th>CVE ID</th><th>Severity</th><th>Description</th></tr></thead>
+                <tbody id="cve-data"><tr><td colspan="3" class="loading">Loading...</td></tr></tbody>
+            </table>
+        </div>
+
+        
+    </div>
+
+    <script>
+        function esc(value) {return String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+        let cveOffset = 0;
+        const cveLimit = 50;
+        let cveTotal = 0;
+
+        function switchTab(tab) {
+            document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+            document.querySelectorAll('.report-container').forEach(div => div.classList.remove('active'));
+            event.target.classList.add('active');
+            document.getElementById(`${tab}-report`).classList.add('active');
+        }
+
+        async function applyFilters() {
+            const host = document.getElementById('filter-host').value;
+            const severity = document.getElementById('filter-severity').value;
+            const search = document.getElementById('filter-search').value;
+            return Promise.allSettled([fetchMetrics(host), fetchProcesses(host, search), fetchCVEs(host, severity, search, true), fetchServices(host)]).then(results => { if(results.some(x=>x.status==='rejected')) throw Error('Infrastructure API request failed'); }).catch(e=>{ if(window.IM7) window.IM7.error(e); throw e; });
+
+
+        }
+
+        async function fetchMetrics(host = '') {
+            const res = await fetch(`/api/metrics/latest?hostname=${encodeURIComponent(host)}`,{cache:'no-store',signal:AbortSignal.timeout(20000)});
+            if (!res.ok) throw Error("HTTP " + res.status);
+            const data = await res.json();
+            window.IM7?.observe("infra", data.map(x=>x.time));
+            const disks = new Map(await Promise.all([...new Set(data.map(row=>row.hostname))].map(async name=>[name,await fetchDisk(name).catch(e=>({error:true}))])));
+            document.getElementById('metrics-data').innerHTML = data.length ? data.map(row => {
+                const cls = row.critical > 0 ? 'critical' : (row.high > 0 ? 'high' : 'safe');
+                return `<tr><td>${esc(row.hostname)}</td><td>${esc(row.cpu)}</td><td>${esc(row.mem)}</td><td>${diskCell(disks.get(row.hostname),row.hostname)}</td><td class="${cls}">${esc(row.critical)}</td><td class="${row.high > 0 ? 'high' : 'safe'}">${esc(row.high)}</td><td>${new Date(row.time).toLocaleString()}</td></tr>`;
+            }).join('') : '<tr><td colspan="7" class="status-message">No metrics.</td></tr>';
+        }
+
+        async function fetchDisk(host) {
+            const res = await fetch(`/api/disk/latest?hostname=${encodeURIComponent(host)}`,{cache:'no-store',signal:AbortSignal.timeout(20000)});
+            if (!res.ok) throw Error('Disk HTTP '+res.status);
+            return res.json();
+        }
+        function diskCell(d,host) {
+            if(d?.error) return 'Disk API unavailable';
+            if(!d || d.hostname !== host) return 'N/A';
+            const val=x=>esc(x ?? 'N/A');
+            const time=d.time && Number.isFinite(Date.parse(d.time)) ? new Date(d.time).toLocaleString() : 'Unknown';
+            return `<div>Used: ${val(d.used)} / ${val(d.total)}<br>Free: ${val(d.free)}<br>Read: ${val(d.io_read)} | Write: ${val(d.io_write)}<br><small>Disk sample: ${esc(time)}</small></div>`;
+        }
+
+        async function fetchProcesses(host = '', search = '') {
+            const res = await fetch(`/api/processes/latest?hostname=${encodeURIComponent(host)}&search=${encodeURIComponent(search)}`,{cache:'no-store',signal:AbortSignal.timeout(20000)});
+            if (!res.ok) throw Error("HTTP " + res.status);
+            const data = await res.json();
+            document.getElementById('process-data').innerHTML = data.length ? data.map(p => `<tr><td>${esc(p.pid)}</td><td>${esc(p.user)}</td><td>${esc(p.cpu)}</td><td>${esc(p.mem)}</td><td>${esc(p.command)}</td></tr>`).join('') : '<tr><td colspan="5" class="status-message">No processes.</td></tr>';
+        }
+
+        async function fetchCVEs(host = '', severity = 'ALL', search = '', reset = true) {
+            if (reset) { cveOffset = 0; document.getElementById('cve-data').innerHTML = ''; }
+            const res = await fetch(`/api/cves/latest?hostname=${encodeURIComponent(host)}&severity=${encodeURIComponent(severity)}&search=${encodeURIComponent(search)}&limit=${cveLimit}&offset=${cveOffset}`,{cache:'no-store',signal:AbortSignal.timeout(20000)});
+            if (!res.ok) throw Error("HTTP " + res.status);
+            const data = await res.json();
+            cveTotal = data.total;
+            document.getElementById('cve-count').innerText = `Showing ${cveOffset + data.cves.length} of ${cveTotal} CVEs`;
+            const loadMoreBtn = document.getElementById('load-more-btn');
+            loadMoreBtn.style.display = (cveOffset + data.cves.length < cveTotal) ? 'inline-block' : 'none';
+            const tbody = document.getElementById('cve-data');
+            if (data.cves.length === 0 && reset) { tbody.innerHTML = '<tr><td colspan="3" class="status-message">No CVEs found.</td></tr>'; return; }
+            data.cves.forEach(c => {
+                const url = `https://nvd.nist.gov/vuln/detail/${encodeURIComponent(c.cve_id)}`;
+                const cls = c.severity === 'CRITICAL' ? 'critical' : 'high';
+                tbody.innerHTML += `<tr><td><a href="${url}" target="_blank" class="cve-link">${esc(c.cve_id)}</a></td><td class="${cls}">${esc(c.severity)}</td><td>${esc(c.description)}</td></tr>`;
+            });
+        }
+
+        function loadMoreCVEs() {
+            cveOffset += cveLimit;
+            const host = document.getElementById('filter-host').value;
+            const severity = document.getElementById('filter-severity').value;
+            const search = document.getElementById('filter-search').value;
+            fetchCVEs(host, severity, search, false);
+        }
+
+
+        async function fetchServices(host = '') {
+            const res = await fetch(`/api/services/latest?hostname=${encodeURIComponent(host)}`,{cache:'no-store',signal:AbortSignal.timeout(20000)});
+            if (!res.ok) throw Error("HTTP " + res.status);
+            const data = await res.json();
+            document.getElementById('services-data').innerHTML = data.length ? data.map(s => {
+                const cls = s.status === 'active' ? 'safe' : 'critical';
+                return `<tr><td>${esc(s.service)}</td><td class="${cls}">${esc(s.status)}</td><td>${new Date(s.time).toLocaleString()}</td></tr>`;
+            }).join('') : '<tr><td colspan="3" class="status-message">No services data.</td></tr>';
+        }
+
+        async function loadReport(name, id, host = '') {
+            const target = document.getElementById(id);
+            target.innerHTML = '<div class="loading">Loading...</div>';
+            try {
+                const res = await fetch(`/api/reports/${name}?hostname=${encodeURIComponent(host)}`,{cache:'no-store',signal:AbortSignal.timeout(20000)});
+                if (!res.ok) throw Error("HTTP " + res.status);
+            const data = await res.json();
+                if (data.error) { target.innerHTML = `<p class="status-message">Not available yet.</p>`; return; }
+                const decoded = atob(data.content);
+                target.innerHTML = `<p style="font-size:0.8rem;color:#666;margin-bottom:10px;">Host: ${esc(data.hostname)} | ${new Date(data.time).toLocaleString()}</p>`;
+                const iframe = document.createElement("iframe");
+                iframe.setAttribute("sandbox", ""); 
+                iframe.style.width = "100%";
+                iframe.style.height = "400px";
+                iframe.style.border = "1px solid #333";
+                iframe.srcdoc = decoded;
+                target.appendChild(iframe);
+            } catch (e) { target.innerHTML = `<p class="status-message">Error loading report.</p>`; }
+        }
+
+
+    </script>
+<section class="card sec-panel" id="security-insights" style="margin:20px 0">
+  <div class="sec-head"><h2>Security Monitoring &amp; Threat Detection</h2><div class="sec-head-actions"><button id="sec-health" class="sec-health unknown" type="button" aria-controls="sec-admin" aria-expanded="false" title="View collector diagnostics"><span id="sec-health-dot" aria-hidden="true"></span><span id="sec-health-label">Collector: unknown</span></button><span id="sec-health-age" class="sec-health-age">Last report: N/A</span><button id="sec-settings" type="button" aria-controls="sec-admin" aria-expanded="false">&#9881; Settings</button></div></div>
+  <details id="sec-admin" class="sec-admin"><summary>Administration details (read only)</summary><div class="sec-admin-body"><h3 id="sec-diagnostics-title" tabindex="-1">Collection diagnostics</h3><p id="sec-health-explanation" role="status">Waiting for the security overview.</p><div id="sec-collection" class="sec-scroll"></div><p>Last reported is the last status received by the API, not necessarily a successful collection. Delayed: more than 3 minutes; offline or unreachable: more than 10 minutes without a report. An API error does not prove the collector is offline.</p><h3 id="sec-rules-title">Detection rules</h3><p>Read-only configuration. Edit the server-side rules file to change thresholds. No automatic blocking is enabled.</p><div id="sec-rules" class="sec-scroll"></div></div></details>
+  <p>Authentication, privileged activity and live login sessions. Attack labels describe observed patterns, not confirmed compromises.</p>
+  <div class="sec-toolbar"><span>Host: dashboard filter</span><label>Window <select id="sec-hours"><option value="24">Last 24 hours</option><option value="1">Last hour</option><option value="168">Last 7 days</option></select></label><button id="sec-refresh" type="button">Refresh</button><span id="sec-state" role="status">Loading...</span></div>
+  <div id="sec-summary" class="sec-summary"></div>
+  <h3>Top 5 Attacker IPs (suspected)</h3><p>Ranked by failed attempts. Expand a row to investigate its evidence, confidence, successful logins and first seen time. A single failure does not establish malicious intent.</p>
+  <div id="sec-attackers" class="sec-scroll"></div>
+  <div><div><h3>Top targeted usernames</h3><div class="sec-scroll" id="sec-targets"></div></div></div>
+  <h3>Active login sessions</h3><p>Current host login sessions. Stale snapshots are not counted as active. Sudo sessions are not independent SSH logins.</p><div id="sec-sessions" class="sec-scroll"></div>
+  <h3>Unified security activity timeline</h3><p>SSH and Sudo events in chronological order (newest first). Search by user, address, command, host or raw message. Times are displayed in your browser's local timezone.</p>
+  <div class="sec-toolbar"><label>Event <select id="sec-kind"><option value="all">All activity</option><option value="ssh">SSH only</option><option value="FAILED_LOGIN">Failed SSH logins</option><option value="SUCCESS_LOGIN">Successful SSH logins</option><option value="sudo">Sudo only</option><option value="SUDO_COMMAND">Sudo commands</option><option value="SUDO_AUTH_FAILURE">Sudo authentication failures</option><option value="SUDO_DENIED_OR_OTHER">Sudo denied / other</option><option value="sessions">Sudo session open / close</option></select></label><label>Search <input id="sec-search" type="search" placeholder="User, IP, command..." maxlength="250"></label><label><input type="checkbox" id="sec-routine"> Include routine sudo sessions</label><button id="sec-clear" type="button">Clear filters</button></div>
+  <div id="sec-timeline" class="sec-scroll"></div><div class="sec-toolbar"><span id="sec-page-info" role="status"></span><button id="sec-prev" type="button">Previous</button><button id="sec-next" type="button">Next</button></div>
+  <p>Timeline covers up to 100 recent SSH and 100 recent Sudo events returned by the existing API for the selected window. Filtering and pagination apply to this sample, not the entire stored history. Raw details remain available per row. No automatic attribution of Sudo commands to SSH source addresses is performed.</p>
+  <h3>Security Alerts</h3><p>Detected patterns in the selected window; not confirmed compromises.</p><div id="im4-alert-summary" role="status">Waiting for security data...</div><div id="sec-alerts" class="sec-scroll"></div>
+  <details><summary>Observed session history</summary><div id="sec-history" class="sec-scroll"></div></details>
+  
+</section>
+
+<script src="/health-score-v4.js?v=6" defer></script>
+<script src="/monitor-v7.js?v=7.2" defer></script>
+<script src="/security.js?v=7.5" defer></script>
+<script src="/health-ui-v4.js?v=7.2" defer></script>
+</body>
+</html>

@@ -1,0 +1,52 @@
+.env
+rclone.conf
+
+# Credentials and secrets
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+*.pfx
+rclone.conf
+security-auth/
+.htpasswd
+*password*
+*secret*
+
+# Backup files
+backup-*/
+backups/
+*.bak
+*.backup
+*.dump
+*.sql
+*.tar
+*.tar.gz
+*.tgz
+*.zip
+
+# Binary packages
+*.rpm
+*.deb
+
+# Generated reports and snapshots
+reports/
+*.log
+trivy-host.json
+host-health-v4.json
+snapshot.json
+cursor.json
+
+# Python generated files
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Editor temporary files
+*.swp
+*~
+.vscode/
+.idea/
