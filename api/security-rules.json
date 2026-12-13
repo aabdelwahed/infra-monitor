@@ -1,0 +1,6 @@
+{
+  "guess": [10, 300], "critical_guess": [50, 600],
+  "multi": [5, 600], "invalid": [10, 1800],
+  "distributed": [5, 600], "root": [5, 600],
+  "followed_success": [10, 1800], "slow": [20, 14400]
+}
